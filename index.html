@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Class Attendance Register</title>
+    <!-- jsPDF & AutoTable CDN for PDF Generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+
+    <!-- Firebase SDK (Compat version for easy standalone HTML usage) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+    <style>
+        :root {
+            --primary: #1d4ed8;
+            --primary-soft: #eff6ff;
+            --success: #15803d;
+            --success-bg: #dcfce7;
+            --danger: #b91c1c;
+            --danger-bg: #fee2e2;
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --text: #0f172a;
+            --muted: #64748b;
+            --border: #e2e8f0;
+            --radius: 14px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            padding: 14px;
+            padding-bottom: 100px;
+        }
+
+        .app-wrap {
+            max-width: 820px;
+            margin: 0 auto;
+        }
+
+        /* Header Card */
+        .header-card {
+            background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+            color: #ffffff;
+            padding: 18px 20px;
+            border-radius: var(--radius);
+            box-shadow: 0 8px 20px -6px rgba(29, 78, 216, 0.35);
+            margin-bottom: 14px;
+        }
+
+        .header-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+
+        .header-top h1 {
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+        }
+
+        .sync-badge {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.18);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+        }
+
+        .meta-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            font-size: 13px;
+        }
+
+        .meta-pill {
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            padding: 8px 12px;
+            border-radius: 10px;
+        }
+
+        .meta-pill span {
+            display: block;
+            font-size: 11px;
+            opacity: 0.85;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+
+        .meta-pill strong {
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        /* Controls Card */
+        .controls-card {
+            background: var(--card);
+            padding: 14px;
+            border-radius: var(--radius);
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+            border: 1px solid var(--border);
+            margin-bottom: 14px;
+        }
+
+        .controls-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .date-box {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 1;
+            min-width: 210px;
+            background: var(--bg);
+            padding: 8px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+        }
+
+        .date-box label {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--muted);
+            white-space: nowrap;
+        }
+
+        input[type="date"] {
+            border: none;
+            background: transparent;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text);
+            width: 100%;
+            outline: none;
+        }
+
+        .btn-pdf {
+            background: var(--primary);
+            color: #ffffff;
+            border: none;
+            padding: 11px 16px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            box-shadow: 0 4px 10px -2px rgba(29, 78, 216, 0.3);
+            transition: transform 0.12s ease, background 0.15s ease;
+        }
+
+        .btn-pdf:active {
+            transform: scale(0.98);
+        }
+
+        .btn-pdf:hover {
+            background: #1e40af;
+        }
+
+        /* Summary Strip */
+        .summary-strip {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .stat-box {
+            padding: 9px 10px;
+            border-radius: 10px;
+            text-align: center;
+            background: var(--bg);
+            border: 1px solid var(--border);
+        }
+
+        .stat-box .num {
+            display: block;
+            font-size: 17px;
+            font-weight: 700;
+        }
+
+        .stat-box .lbl {
+            font-size: 11px;
+            color: var(--muted);
+            font-weight: 600;
+        }
+
+        .stat-present {
+            background: var(--success-bg);
+            border-color: #bbf7d0;
+            color: var(--success);
+        }
+
+        .stat-absent {
+            background: var(--danger-bg);
+            border-color: #fecaca;
+            color: var(--danger);
+        }
+
+        .helper-hint {
+            margin-top: 10px;
+            font-size: 12px;
+            color: var(--muted);
+            text-align: center;
+        }
+
+        /* Student List Card */
+        .list-card {
+            background: var(--card);
+            border-radius: var(--radius);
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+            border: 1px solid var(--border);
+            overflow: hidden;
+        }
+
+        .student-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--border);
+            cursor: pointer;
+            user-select: none;
+            transition: background-color 0.15s ease;
+            min-height: 62px;
+        }
+
+        .student-row:last-child {
+            border-bottom: none;
+        }
+
+        .student-row.is-present {
+            background-color: #f0fdf4;
+        }
+
+        .student-row:active {
+            background-color: #e2e8f0;
+        }
+
+        .student-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex: 1;
+            min-width: 0;
+            padding-right: 10px;
+        }
+
+        .sl-badge {
+            min-width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            background: var(--bg);
+            color: var(--text);
+            font-size: 12px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+
+        .student-info {
+            min-width: 0;
+        }
+
+        .student-id {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--primary);
+            letter-spacing: 0.3px;
+        }
+
+        .student-name {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .student-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .status-pill {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 4px 8px;
+            border-radius: 999px;
+            min-width: 58px;
+            text-align: center;
+        }
+
+        .pill-present {
+            background: var(--success-bg);
+            color: var(--success);
+        }
+
+        .pill-absent {
+            background: var(--danger-bg);
+            color: var(--danger);
+        }
+
+        .tick-box {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            border: 2px solid #cbd5e1;
+            background: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            font-weight: 800;
+            transition: all 0.15s ease;
+        }
+
+        .student-row.is-present .tick-box {
+            background: var(--success);
+            border-color: var(--success);
+            color: #ffffff;
+            box-shadow: 0 3px 8px rgba(21, 128, 61, 0.3);
+        }
+
+        .student-row:not(.is-present) .tick-box {
+            color: transparent;
+        }
+
+        /* Bottom Send to Database Bar */
+        .bottom-submit-wrap {
+            margin-top: 16px;
+            background: var(--card);
+            padding: 14px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+        }
+
+        .btn-send-db {
+            width: 100%;
+            background: var(--success);
+            color: #ffffff;
+            border: none;
+            padding: 14px 18px;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 6px 14px -3px rgba(21, 128, 61, 0.35);
+            transition: transform 0.12s ease, background 0.15s ease, opacity 0.15s ease;
+        }
+
+        .btn-send-db:active {
+            transform: scale(0.98);
+        }
+
+        .btn-send-db:hover {
+            background: #166534;
+        }
+
+        .btn-send-db:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+
+        .status-msg {
+            margin-top: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            text-align: center;
+            min-height: 18px;
+        }
+
+        @media (max-width: 520px) {
+            .meta-grid {
+                grid-template-columns: 1fr;
+            }
+            .btn-pdf {
+                width: 100%;
+            }
+            .student-name {
+                font-size: 14px;
+            }
+            .status-pill {
+                min-width: 52px;
+                font-size: 10px;
+                padding: 3px 6px;
+            }
+            .tick-box {
+                width: 36px;
+                height: 36px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-wrap">
+    <!-- Top Section & Class Teacher Info -->
+    <div class="header-card">
+        <div class="header-top">
+            <h1>📋 Attendance Sheet</h1>
+            <span class="sync-badge" id="dbStatusBadge">Connecting DB...</span>
+        </div>
+        <div class="meta-grid">
+            <div class="meta-pill">
+                <span>Section</span>
+                <strong id="displaySection"></strong>
+            </div>
+            <div class="meta-pill">
+                <span>Class Teacher</span>
+                <strong id="displayTeacher"></strong>
+            </div>
+        </div>
+    </div>
+
+    <!-- Date Selection, PDF Export & Summary -->
+    <div class="controls-card">
+        <div class="controls-row">
+            <div class="date-box">
+                <label for="attendanceDate">Date:</label>
+                <input type="date" id="attendanceDate" onchange="onDateChange()">
+            </div>
+            <button class="btn-pdf" onclick="downloadMonthlyPDF()">
+                <span>⬇</span> Download Month PDF
+            </button>
+        </div>
+
+        <div class="summary-strip" id="summaryStrip"></div>
+        <div class="helper-hint">Tap anywhere on a row to mark Present — unmarked rows stay Absent.</div>
+    </div>
+
+    <!-- Student Attendance List -->
+    <div class="list-card" id="studentListContainer"></div>
+
+    <!-- Bottom Send to Database & Auto Next-Day Reset -->
+    <div class="bottom-submit-wrap">
+        <button class="btn-send-db" id="sendDbBtn" onclick="sendToDatabase()">
+            ☁ Send to Database &amp; Next Day
+        </button>
+        <div class="status-msg" id="actionStatusMsg"></div>
+    </div>
+</div>
+
+<script>
+    // =========================================================================
+    // FIREBASE CONFIGURATION (Your Project Config)
+    // =========================================================================
+    const firebaseConfig = {
+        apiKey: "AIzaSyCk8vVmD4a7oMRUw3xmqoNPVsJil_uKVjs",
+        authDomain: "class-attendance-db.firebaseapp.com",
+        projectId: "class-attendance-db",
+        storageBucket: "class-attendance-db.firebasestorage.app",
+        messagingSenderId: "303981777499",
+        appId: "1:303981777499:web:1aa91a8d85927e80a9e57e",
+        measurementId: "G-NDDD7KMNOM"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    // =========================================================================
+    // EDITABLE CLASS INFO & STUDENT LIST (Serial \t ID \t Name)
+    // =========================================================================
+    const CLASS_INFO = {
+        section: "Section A",          // এখানে আপনার Section Name লিখুন
+        classTeacher: "Class Teacher"  // এখানে Class Teacher-এর নাম লিখুন
+    };
+
+    const RAW_STUDENT_DATA = `
+01	25260002	Md. Shishir Ahmed
+02	25260004	Nazifa Jahan Samira
+03	25260005	Mubassara Sultana
+04	25260007	Ashiqur Islam Ashik
+05	25260010	S.M Mahir Absar Mahi
+06	25260033	Naajiya Noureen Noor
+07	25260039	Mosammat Sadria Islam
+08	25260045	Iftekhar Ahmed Mahim
+09	25260046	Adnan Hossain
+10	25260116	Shiam Islam Mahim
+11	25260142	Junayed Ahmed Shahed
+12	25260151	Md. Adnan Sami
+13	25260156	Al-Zaziatul Shimul
+14	25260159	Abu Yeasin Hawlader
+15	25260175	Sanjida Akhter
+16	25260180	Shamsur Duha
+17	25260182	Md. Arafat
+18	25260188	Ohna Tasnim Ria
+19	25260191	Najmi Nur Sneha
+20	25260194	Ahnaf Al Hasan
+21	25260221	Fazly Elahi Labib
+22	25260224	Mahidi Hasan Hera
+23	25260260	Al Sabah
+24	25260264	Md, Fozlay Rabby
+25	25260266	Mariya Akter Munni
+26	25260269	Md, Ismail Prodhan
+27	25260272	Nusrat Jahan Lamia
+28	25260274	Md. Omor Faruk
+29	25260277	Arafath Hasan
+30	25260279	Umma Ayman Alif
+31	25260286	An-Nour
+32	25260296	Rajmi Nur Mahmud Aiyan
+33	25260298	Kazi Tanjim
+34	25260299	Sharia Nazim Mehrab
+35	25260313	Esrat Jahan Eva
+36	25260324	Faria Akter Mim
+37	25260325	Afrin Jahan Ohana
+38	25260326	Md. Asaduzzaman Sneho
+39	25260331	Junayed Abdullah Kafi
+40	25260339	Sayem Uddin
+41	25260341	Jannatul Naom Raisa
+42	25260345	Mominul Hoque
+43	25260358	Mariam Afroz Bindu
+44	25260359	Tasfiyah Sultana
+45	25260364	Amit Chandra Shil
+46	25260368	Rayhan Ahmed Mugdho
+47	25260370	Md, Asik Al Hasan
+48	25260372	Mst. Soudia Afrin Mohna
+49	25260374	Fatema Akter
+50	25260382	Main Uddin
+51	25260388	Md. Taif
+52	25260389	Arman Hasan
+53	25260390	Khandoker Atiq Aziz
+54	25260392	Nafis Fuad
+55	25260393	Tanjim Ahmed
+56	25260394	Urmi Akter
+57	25260395	Mohibul Islam Sourov
+58	25260398	Tasin Mostafa Durubc
+59	25260400	Syed Tanvir Islam
+60	25260401	    Md. Imrul Kayes
+61	25260586	Riajus Salehin Ratim
+62	25260662	Afrin Khan Siam
+`;
+
+    function parseStudents(rawText) {
+        return rawText
+            .split(/\r?\n/)
+            .map(line => line.trim())
+            .filter(Boolean)
+            .map((line, idx) => {
+                const match = line.match(/^(\d+)\s+(\S+)\s+(.+)$/);
+                if (match) {
+                    return {
+                        sl: match[1].trim(),
+                        id: match[2].trim(),
+                        name: match[3].trim()
+                    };
+                }
+                const parts = line.split(/\s+/);
+                return {
+                    sl: String(idx + 1).padStart(2, '0'),
+                    id: parts[0] || String(idx + 1),
+                    name: parts.slice(1).join(' ') || 'Unknown'
+                };
+            });
+    }
+
+    const students = parseStudents(RAW_STUDENT_DATA);
+
+    // Local cache + Firestore synced map: { "YYYY-MM-DD": ["25260002", ...] }
+    const LOCAL_KEY = 'class_att_firebase_cache_v1';
+    let attendanceCache = JSON.parse(localStorage.getItem(LOCAL_KEY)) || {};
+    let currentPresentSet = new Set();
+
+    function saveLocalCache() {
+        localStorage.setItem(LOCAL_KEY, JSON.stringify(attendanceCache));
+    }
+
+    function getLocalDateString(dateObj = new Date()) {
+        const local = new Date(dateObj.getTime() - dateObj.getTimezoneOffset() * 60000);
+        return local.toISOString().split('T')[0];
+    }
+
+    function getNextDateString(dateStr) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const next = new Date(y, m - 1, d + 1);
+        const yyyy = next.getFullYear();
+        const mm = String(next.getMonth() + 1).padStart(2, '0');
+        const dd = String(next.getDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function setBadge(text, ok = true) {
+        const badge = document.getElementById('dbStatusBadge');
+        badge.textContent = text;
+        badge.style.background = ok ? 'rgba(22, 163, 74, 0.28)' : 'rgba(220, 38, 38, 0.28)';
+    }
+
+    function setActionMessage(msg, color = '#0f172a') {
+        const el = document.getElementById('actionStatusMsg');
+        el.textContent = msg;
+        el.style.color = color;
+    }
+
+    // =========================================================================
+    // INITIALIZATION & DATE LOADING
+    // =========================================================================
+    window.onload = async function () {
+        document.getElementById('displaySection').textContent = CLASS_INFO.section;
+        document.getElementById('displayTeacher').textContent = CLASS_INFO.classTeacher;
+
+        const dateInput = document.getElementById('attendanceDate');
+        dateInput.value = getLocalDateString();
+
+        await loadAttendanceForDate(dateInput.value);
+    };
+
+    async function onDateChange() {
+        const dateVal = document.getElementById('attendanceDate').value;
+        if (!dateVal) return;
+        setActionMessage('');
+        await loadAttendanceForDate(dateVal);
+    }
+
+    async function loadAttendanceForDate(dateStr) {
+        const cachedIds = attendanceCache[dateStr] || [];
+        currentPresentSet = new Set(cachedIds);
+        renderList();
+
+        try {
+            const doc = await db.collection('attendance').doc(dateStr).get();
+            if (doc.exists) {
+                const data = doc.data();
+                const presentIds = Array.isArray(data.presentIds) ? data.presentIds : [];
+                attendanceCache[dateStr] = presentIds;
+                saveLocalCache();
+                currentPresentSet = new Set(presentIds);
+                renderList();
+            }
+            setBadge('Firestore Ready', true);
+        } catch (err) {
+            console.error(err);
+            setBadge('Offline / Check Rules', false);
+        }
+    }
+
+    function togglePresent(studentId) {
+        if (currentPresentSet.has(studentId)) {
+            currentPresentSet.delete(studentId);
+        } else {
+            currentPresentSet.add(studentId);
+        }
+        renderList();
+    }
+
+    function renderList() {
+        const container = document.getElementById('studentListContainer');
+        let presentCount = 0;
+        let html = '';
+
+        students.forEach(st => {
+            const isPresent = currentPresentSet.has(st.id);
+            if (isPresent) presentCount++;
+
+            html += `
+                <div class="student-row ${isPresent ? 'is-present' : ''}" onclick="togglePresent('${st.id}')">
+                    <div class="student-left">
+                        <div class="sl-badge">${st.sl}</div>
+                        <div class="student-info">
+                            <div class="student-id">ID: ${st.id}</div>
+                            <div class="student-name">${st.name}</div>
+                        </div>
+                    </div>
+                    <div class="student-right">
+                        <span class="status-pill ${isPresent ? 'pill-present' : 'pill-absent'}">
+                            ${isPresent ? 'Present' : 'Absent'}
+                        </span>
+                        <div class="tick-box" aria-hidden="true">✓</div>
+                    </div>
+                </div>
+            `;
+        });
+
+        container.innerHTML = html;
+
+        const total = students.length;
+        const absentCount = total - presentCount;
+
+        document.getElementById('summaryStrip').innerHTML = `
+            <div class="stat-box">
+                <span class="num">${total}</span>
+                <span class="lbl">Total</span>
+            </div>
+            <div class="stat-box stat-present">
+                <span class="num">${presentCount}</span>
+                <span class="lbl">Present</span>
+            </div>
+            <div class="stat-box stat-absent">
+                <span class="num">${absentCount}</span>
+                <span class="lbl">Absent</span>
+            </div>
+        `;
+    }
+
+    // =========================================================================
+    // SEND TO DATABASE & AUTO RESET TO NEXT DAY
+    // =========================================================================
+    async function sendToDatabase() {
+        const dateVal = document.getElementById('attendanceDate').value;
+        if (!dateVal) {
+            setActionMessage('Please select a date first.', '#b91c1c');
+            return;
+        }
+
+        const btn = document.getElementById('sendDbBtn');
+        btn.disabled = true;
+        btn.textContent = '⏳ Saving to Database...';
+        setActionMessage('');
+
+        const presentIds = Array.from(currentPresentSet);
+        const absentIds = students.map(s => s.id).filter(id => !currentPresentSet.has(id));
+
+        const payload = {
+            date: dateVal,
+            section: CLASS_INFO.section,
+            classTeacher: CLASS_INFO.classTeacher,
+            presentIds: presentIds,
+            absentIds: absentIds,
+            presentCount: presentIds.length,
+            absentCount: absentIds.length,
+            totalCount: students.length,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+
+        try {
+            await db.collection('attendance').doc(dateVal).set(payload, { merge: true });
+
+            attendanceCache[dateVal] = presentIds;
+            saveLocalCache();
+
+            const nextDate = getNextDateString(dateVal);
+            document.getElementById('attendanceDate').value = nextDate;
+            currentPresentSet = new Set();
+            renderList();
+
+            setBadge('Saved to Cloud', true);
+            setActionMessage(`✔ ${dateVal} saved! Moved to ${nextDate} (reset ready).`, '#15803d');
+        } catch (err) {
+            console.error(err);
+            setBadge('Save Failed', false);
+            setActionMessage('Could not save to Firestore. Make sure Firestore Database is created & in test mode.', '#b91c1c');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '☁ Send to Database & Next Day';
+        }
+    }
+
+    // =========================================================================
+    // MONTHLY PDF GENERATOR (Black & White Sheet, Green Tick & Red Dot)
+    // =========================================================================
+    async function downloadMonthlyPDF() {
+        const selectedDate = document.getElementById('attendanceDate').value;
+        if (!selectedDate) {
+            alert("Please select a date first.");
+            return;
+        }
+
+        const [yearStr, monthStr] = selectedDate.split('-');
+        const year = parseInt(yearStr, 10);
+        const month = parseInt(monthStr, 10);
+        const daysInMonth = new Date(year, month, 0).getDate();
+
+        const startDate = `${yearStr}-${monthStr}-01`;
+        const endDate = `${yearStr}-${monthStr}-${String(daysInMonth).padStart(2, '0')}`;
+
+        setActionMessage('⏳ Preparing black & white monthly PDF...', '#000000');
+
+        try {
+            const snap = await db.collection('attendance')
+                .where(firebase.firestore.FieldPath.documentId(), '>=', startDate)
+                .where(firebase.firestore.FieldPath.documentId(), '<=', endDate)
+                .get();
+
+            snap.forEach(doc => {
+                const d = doc.data();
+                if (Array.isArray(d.presentIds)) {
+                    attendanceCache[doc.id] = d.presentIds;
+                }
+            });
+            saveLocalCache();
+        } catch (err) {
+            console.warn('Using cached records for PDF:', err);
+        }
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF('landscape', 'pt', 'a4');
+
+        const monthNames = [
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+        ];
+        const monthName = monthNames[month - 1];
+
+        doc.setFontSize(15);
+        doc.setTextColor(0, 0, 0);
+        doc.text(`Monthly Attendance Sheet - ${monthName} ${year}`, 25, 28);
+
+        doc.setFontSize(9.5);
+        doc.setTextColor(40, 40, 40);
+        doc.text(
+            `Section: ${CLASS_INFO.section}   |   Class Teacher: ${CLASS_INFO.classTeacher}   |   Green Check = Present, Red Dot = Absent`,
+            25,
+            44
+        );
+
+        const headers = ['SL', 'ID', 'Name'];
+        for (let d = 1; d <= daysInMonth; d++) {
+            headers.push(String(d));
+        }
+        headers.push('Total');
+
+        const bodyData = students.map(st => {
+            const row = [st.sl, st.id, st.name];
+            let totalPresent = 0;
+
+            for (let d = 1; d <= daysInMonth; d++) {
+                const dayPadded = String(d).padStart(2, '0');
+                const dateKey = `${yearStr}-${monthStr}-${dayPadded}`;
+                const presentForDay = attendanceCache[dateKey] || [];
+
+                if (presentForDay.includes(st.id)) {
+                    row.push('P');
+                    totalPresent++;
+                } else {
+                    row.push('A');
+                }
+            }
+
+            row.push(`${totalPresent}/${daysInMonth}`);
+            return row;
+        });
+
+        doc.autoTable({
+            head: [headers],
+            body: bodyData,
+            startY: 54,
+            theme: 'grid',
+            margin: { left: 20, right: 20, bottom: 20 },
+            styles: {
+                fontSize: 7,
+                cellPadding: 2.2,
+                halign: 'center',
+                valign: 'middle',
+                textColor: [0, 0, 0],
+                fillColor: [255, 255, 255],
+                lineColor: [110, 110, 110],
+                lineWidth: 0.45
+            },
+            headStyles: {
+                fillColor: [230, 230, 230],
+                textColor: [0, 0, 0],
+                fontStyle: 'bold'
+            },
+            columnStyles: {
+                0: { cellWidth: 22, halign: 'center', fontStyle: 'bold', textColor: [0, 0, 0], fillColor: [255, 255, 255] },
+                1: { cellWidth: 46, halign: 'center', fontStyle: 'bold', textColor: [0, 0, 0], fillColor: [255, 255, 255] },
+                2: { cellWidth: 105, halign: 'left', textColor: [0, 0, 0], fillColor: [255, 255, 255] },
+                [daysInMonth + 3]: { cellWidth: 34, fontStyle: 'bold', textColor: [0, 0, 0], fillColor: [248, 248, 248] }
+            },
+            didParseCell: function (data) {
+                if (data.section === 'body' && data.column.index >= 3 && data.column.index <= daysInMonth + 2) {
+                    data.cell.rawStatus = data.cell.raw;
+                    data.cell.text = [''];
+                }
+            },
+            didDrawCell: function (data) {
+                if (data.section === 'body' && data.column.index >= 3 && data.column.index <= daysInMonth + 2) {
+                    const status = data.cell.rawStatus;
+                    const cx = data.cell.x + data.cell.width / 2;
+                    const cy = data.cell.y + data.cell.height / 2;
+
+                    if (status === 'P') {
+                        // Colored Green Checkmark only
+                        doc.setDrawColor(21, 128, 61);
+                        doc.setLineWidth(1.25);
+                        doc.line(cx - 3.2, cy + 0.2, cx - 0.8, cy + 2.5);
+                        doc.line(cx - 0.8, cy + 2.5, cx + 3.6, cy - 2.6);
+                    } else if (status === 'A') {
+                        // Colored Red Dot only
+                        doc.setFillColor(185, 28, 28);
+                        doc.circle(cx, cy, 2.2, 'F');
+                    }
+                }
+            }
+        });
+
+        doc.save(`Attendance_${CLASS_INFO.section.replace(/\s+/g, '_')}_${monthName}_${year}_BW.pdf`);
+        setActionMessage(`✔ ${monthName} ${year} B&W PDF downloaded.`, '#15803d');
+    }
+</script>
+
+</body>
+</html>
