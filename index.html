@@ -20,6 +20,8 @@
             --success-bg: #dcfce7;
             --danger: #b91c1c;
             --danger-bg: #fee2e2;
+            --lock: #92400e;
+            --lock-bg: #fef3c7;
             --bg: #f1f5f9;
             --card: #ffffff;
             --text: #0f172a;
@@ -181,6 +183,23 @@
             background: #1e40af;
         }
 
+        .lock-banner {
+            display: none;
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: var(--lock-bg);
+            border: 1px solid #fde68a;
+            color: var(--lock);
+            font-size: 12.5px;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .lock-banner.active {
+            display: block;
+        }
+
         /* Summary Strip */
         .summary-strip {
             display: grid;
@@ -259,6 +278,15 @@
 
         .student-row:active {
             background-color: #e2e8f0;
+        }
+
+        .student-row.is-locked {
+            cursor: not-allowed;
+            opacity: 0.92;
+        }
+
+        .student-row.is-locked:active {
+            background-color: inherit;
         }
 
         .student-left {
@@ -389,8 +417,10 @@
         }
 
         .btn-send-db:disabled {
-            opacity: 0.65;
+            opacity: 0.6;
             cursor: not-allowed;
+            background: #64748b;
+            box-shadow: none;
         }
 
         .status-msg {
@@ -456,17 +486,21 @@
             </button>
         </div>
 
+        <div class="lock-banner" id="lockBanner">
+            🔒 এই তারিখের হাজিরা ডাটাবেসে জমা দেওয়া হয়ে গেছে — এখন এটি Read-Only (এডিট করা যাবে না)।
+        </div>
+
         <div class="summary-strip" id="summaryStrip"></div>
-        <div class="helper-hint">Tap anywhere on a row to mark Present — unmarked rows stay Absent.</div>
+        <div class="helper-hint" id="helperHint">Tap anywhere on a row to mark Present — unmarked rows stay Absent.</div>
     </div>
 
     <!-- Student Attendance List -->
     <div class="list-card" id="studentListContainer"></div>
 
-    <!-- Bottom Send to Database & Auto Next-Day Reset -->
+    <!-- Bottom Send to Database & Lock Submitted Date -->
     <div class="bottom-submit-wrap">
         <button class="btn-send-db" id="sendDbBtn" onclick="sendToDatabase()">
-            ☁ Send to Database &amp; Next Day
+            ☁ Send to Database & Next Day
         </button>
         <div class="status-msg" id="actionStatusMsg"></div>
     </div>
@@ -493,8 +527,8 @@
     // EDITABLE CLASS INFO & STUDENT LIST (Serial \t ID \t Name)
     // =========================================================================
     const CLASS_INFO = {
-        section: "Section A",          // এখানে আপনার Section Name লিখুন
-        classTeacher: "Class Teacher"  // এখানে Class Teacher-এর নাম লিখুন
+        section: "Section D (Science)",          // এখানে আপনার Section Name লিখুন
+        classTeacher: "MD. Ariful Islam"  // এখানে Class Teacher-এর নাম লিখুন
     };
 
     const RAW_STUDENT_DATA = `
@@ -557,7 +591,7 @@
 57	25260395	Mohibul Islam Sourov
 58	25260398	Tasin Mostafa Durubc
 59	25260400	Syed Tanvir Islam
-60	25260401	    Md. Imrul Kayes
+60	25260401	Md. Imrul Kayes
 61	25260586	Riajus Salehin Ratim
 62	25260662	Afrin Khan Siam
 `;
@@ -589,11 +623,20 @@
 
     // Local cache + Firestore synced map: { "YYYY-MM-DD": ["25260002", ...] }
     const LOCAL_KEY = 'class_att_firebase_cache_v1';
+    const LOCKED_DATES_KEY = 'class_att_locked_dates_v1';
+
     let attendanceCache = JSON.parse(localStorage.getItem(LOCAL_KEY)) || {};
+    let lockedDatesSet = new Set(JSON.parse(localStorage.getItem(LOCKED_DATES_KEY)) || []);
     let currentPresentSet = new Set();
+    let isCurrentDateLocked = false;
+    let isSubmitting = false;
 
     function saveLocalCache() {
         localStorage.setItem(LOCAL_KEY, JSON.stringify(attendanceCache));
+    }
+
+    function saveLockedDates() {
+        localStorage.setItem(LOCKED_DATES_KEY, JSON.stringify(Array.from(lockedDatesSet)));
     }
 
     function getLocalDateString(dateObj = new Date()) {
@@ -601,13 +644,30 @@
         return local.toISOString().split('T')[0];
     }
 
-    function getNextDateString(dateStr) {
-        const [y, m, d] = dateStr.split('-').map(Number);
-        const next = new Date(y, m - 1, d + 1);
-        const yyyy = next.getFullYear();
-        const mm = String(next.getMonth() + 1).padStart(2, '0');
-        const dd = String(next.getDate()).padStart(2, '0');
-        return `${yyyy}-${mm}-${dd}`;
+    function isWeeklyDayOff(year, month, day) {
+        const dayOfWeek = new Date(year, month - 1, day).getDay();
+        // 5 = Friday, 6 = Saturday
+        return dayOfWeek === 5 || dayOfWeek === 6;
+    }
+
+    function enforceDateBounds() {
+        const todayStr = getLocalDateString();
+        const dateInput = document.getElementById('attendanceDate');
+        dateInput.max = todayStr;
+
+        if (!dateInput.value) {
+            dateInput.value = todayStr;
+            return todayStr;
+        }
+
+        // Block future dates strictly
+        if (dateInput.value > todayStr) {
+            dateInput.value = todayStr;
+            setActionMessage('⚠ ভবিষ্যতের তারিখ সিলেক্ট করা যাবে না। আজকের তারিখে রাখা হয়েছে।', '#b91c1c');
+            return todayStr;
+        }
+
+        return dateInput.value;
     }
 
     function setBadge(text, ok = true) {
@@ -622,6 +682,24 @@
         el.style.color = color;
     }
 
+    function updateLockUI() {
+        const lockBanner = document.getElementById('lockBanner');
+        const helperHint = document.getElementById('helperHint');
+        const sendBtn = document.getElementById('sendDbBtn');
+
+        if (isCurrentDateLocked) {
+            lockBanner.classList.add('active');
+            helperHint.textContent = 'এই তারিখের হাজিরা লক করা আছে — কোনো এডিট বা পুনরায় সাবমিট করা যাবে না।';
+            sendBtn.disabled = true;
+            sendBtn.textContent = '🔒 Already Sent to Database (Locked)';
+        } else {
+            lockBanner.classList.remove('active');
+            helperHint.textContent = 'Tap anywhere on a row to mark Present — unmarked rows stay Absent.';
+            sendBtn.disabled = isSubmitting;
+            sendBtn.textContent = isSubmitting ? '⏳ Saving to Database...' : '☁ Send to Database & Next Day';
+        }
+    }
+
     // =========================================================================
     // INITIALIZATION & DATE LOADING
     // =========================================================================
@@ -629,22 +707,25 @@
         document.getElementById('displaySection').textContent = CLASS_INFO.section;
         document.getElementById('displayTeacher').textContent = CLASS_INFO.classTeacher;
 
+        const todayStr = getLocalDateString();
         const dateInput = document.getElementById('attendanceDate');
-        dateInput.value = getLocalDateString();
+        dateInput.max = todayStr;
+        dateInput.value = todayStr;
 
-        await loadAttendanceForDate(dateInput.value);
+        await loadAttendanceForDate(todayStr);
     };
 
     async function onDateChange() {
-        const dateVal = document.getElementById('attendanceDate').value;
-        if (!dateVal) return;
-        setActionMessage('');
-        await loadAttendanceForDate(dateVal);
+        const validDate = enforceDateBounds();
+        if (!validDate) return;
+        await loadAttendanceForDate(validDate);
     }
 
     async function loadAttendanceForDate(dateStr) {
         const cachedIds = attendanceCache[dateStr] || [];
         currentPresentSet = new Set(cachedIds);
+        isCurrentDateLocked = lockedDatesSet.has(dateStr) || Object.prototype.hasOwnProperty.call(attendanceCache, dateStr);
+        updateLockUI();
         renderList();
 
         try {
@@ -654,9 +735,18 @@
                 const presentIds = Array.isArray(data.presentIds) ? data.presentIds : [];
                 attendanceCache[dateStr] = presentIds;
                 saveLocalCache();
+
+                lockedDatesSet.add(dateStr);
+                saveLockedDates();
+
                 currentPresentSet = new Set(presentIds);
-                renderList();
+                isCurrentDateLocked = true;
+            } else {
+                isCurrentDateLocked = lockedDatesSet.has(dateStr);
             }
+
+            updateLockUI();
+            renderList();
             setBadge('Firestore Ready', true);
         } catch (err) {
             console.error(err);
@@ -665,11 +755,17 @@
     }
 
     function togglePresent(studentId) {
+        if (isCurrentDateLocked) {
+            setActionMessage('🔒 এই তারিখের হাজিরা ইতিমধ্যে জমা দেওয়া হয়েছে, তাই আর বদলানো যাবে না।', '#92400e');
+            return;
+        }
+
         if (currentPresentSet.has(studentId)) {
             currentPresentSet.delete(studentId);
         } else {
             currentPresentSet.add(studentId);
         }
+        setActionMessage('');
         renderList();
     }
 
@@ -683,7 +779,7 @@
             if (isPresent) presentCount++;
 
             html += `
-                <div class="student-row ${isPresent ? 'is-present' : ''}" onclick="togglePresent('${st.id}')">
+                <div class="student-row ${isPresent ? 'is-present' : ''} ${isCurrentDateLocked ? 'is-locked' : ''}" onclick="togglePresent('${st.id}')">
                     <div class="student-left">
                         <div class="sl-badge">${st.sl}</div>
                         <div class="student-info">
@@ -723,15 +819,22 @@
     }
 
     // =========================================================================
-    // SEND TO DATABASE & AUTO RESET TO NEXT DAY
+    // SEND TO DATABASE & LOCK SUBMITTED DATE
     // =========================================================================
     async function sendToDatabase() {
-        const dateVal = document.getElementById('attendanceDate').value;
+        const dateVal = enforceDateBounds();
         if (!dateVal) {
-            setActionMessage('Please select a date first.', '#b91c1c');
+            setActionMessage('Please select a valid date first.', '#b91c1c');
             return;
         }
 
+        if (isCurrentDateLocked || lockedDatesSet.has(dateVal)) {
+            setActionMessage(`🔒 ${dateVal} তারিখের হাজিরা ইতিমধ্যে জমা দেওয়া হয়েছে—এটি আর এডিট বা পাঠানো যাবে না।`, '#92400e');
+            updateLockUI();
+            return;
+        }
+
+        isSubmitting = true;
         const btn = document.getElementById('sendDbBtn');
         btn.disabled = true;
         btn.textContent = '⏳ Saving to Database...';
@@ -749,37 +852,58 @@
             presentCount: presentIds.length,
             absentCount: absentIds.length,
             totalCount: students.length,
+            locked: true,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         };
 
         try {
-            await db.collection('attendance').doc(dateVal).set(payload, { merge: true });
+            const docRef = db.collection('attendance').doc(dateVal);
+            await db.runTransaction(async (transaction) => {
+                const existingDoc = await transaction.get(docRef);
+                if (existingDoc.exists) {
+                    throw new Error('ALREADY_SUBMITTED');
+                }
+                transaction.set(docRef, payload);
+            });
 
             attendanceCache[dateVal] = presentIds;
             saveLocalCache();
 
-            const nextDate = getNextDateString(dateVal);
-            document.getElementById('attendanceDate').value = nextDate;
-            currentPresentSet = new Set();
-            renderList();
+            lockedDatesSet.add(dateVal);
+            saveLockedDates();
 
-            setBadge('Saved to Cloud', true);
-            setActionMessage(`✔ ${dateVal} saved! Moved to ${nextDate} (reset ready).`, '#15803d');
+            isCurrentDateLocked = true;
+            isSubmitting = false;
+
+            const todayStr = getLocalDateString();
+            document.getElementById('attendanceDate').max = todayStr;
+            document.getElementById('attendanceDate').value = todayStr;
+
+            await loadAttendanceForDate(todayStr);
+
+            setBadge('Saved & Locked', true);
+            setActionMessage(`✔ ${dateVal} হাজিরা সেভ ও লক করা হয়েছে!`, '#15803d');
         } catch (err) {
-            console.error(err);
-            setBadge('Save Failed', false);
-            setActionMessage('Could not save to Firestore. Make sure Firestore Database is created & in test mode.', '#b91c1c');
-        } finally {
-            btn.disabled = false;
-            btn.textContent = '☁ Send to Database & Next Day';
+            isSubmitting = false;
+            if (err && err.message === 'ALREADY_SUBMITTED') {
+                lockedDatesSet.add(dateVal);
+                saveLockedDates();
+                await loadAttendanceForDate(dateVal);
+                setActionMessage(`🔒 ${dateVal} ইতিমধ্যে ডাটাবেসে জমা আছে—এডিট করা যাবে না।`, '#92400e');
+            } else {
+                console.error(err);
+                setBadge('Save Failed', false);
+                setActionMessage('Could not save to Firestore. Make sure Firestore Database is created & in test mode.', '#b91c1c');
+                updateLockUI();
+            }
         }
     }
 
     // =========================================================================
-    // MONTHLY PDF GENERATOR (Black & White Sheet, Green Tick & Red Dot)
+    // MONTHLY PDF GENERATOR (A4 Black & White Sheet, Green Tick, Red Dot & Fri/Sat Off)
     // =========================================================================
     async function downloadMonthlyPDF() {
-        const selectedDate = document.getElementById('attendanceDate').value;
+        const selectedDate = enforceDateBounds();
         if (!selectedDate) {
             alert("Please select a date first.");
             return;
@@ -793,7 +917,7 @@
         const startDate = `${yearStr}-${monthStr}-01`;
         const endDate = `${yearStr}-${monthStr}-${String(daysInMonth).padStart(2, '0')}`;
 
-        setActionMessage('⏳ Preparing black & white monthly PDF...', '#000000');
+        setActionMessage('⏳ Preparing A4 black & white monthly PDF...', '#000000');
 
         try {
             const snap = await db.collection('attendance')
@@ -805,9 +929,11 @@
                 const d = doc.data();
                 if (Array.isArray(d.presentIds)) {
                     attendanceCache[doc.id] = d.presentIds;
+                    lockedDatesSet.add(doc.id);
                 }
             });
             saveLocalCache();
+            saveLockedDates();
         } catch (err) {
             console.warn('Using cached records for PDF:', err);
         }
@@ -823,18 +949,21 @@
 
         doc.setFontSize(15);
         doc.setTextColor(0, 0, 0);
-        doc.text(`Monthly Attendance Sheet - ${monthName} ${year}`, 25, 28);
+        doc.text(`Monthly Attendance Sheet (A4) - ${monthName} ${year}`, 25, 28);
 
         doc.setFontSize(9.5);
         doc.setTextColor(40, 40, 40);
         doc.text(
-            `Section: ${CLASS_INFO.section}   |   Class Teacher: ${CLASS_INFO.classTeacher}   |   Green Check = Present, Red Dot = Absent`,
+            `Section: ${CLASS_INFO.section}   |   Class Teacher: ${CLASS_INFO.classTeacher}   |   Green Check = Present, Red Dot = Absent, OFF = Fri & Sat Holiday`,
             25,
             44
         );
 
+        const dayOffFlags = [];
         const headers = ['SL', 'ID', 'Name'];
         for (let d = 1; d <= daysInMonth; d++) {
+            const isOff = isWeeklyDayOff(year, month, d);
+            dayOffFlags.push(isOff);
             headers.push(String(d));
         }
         headers.push('Total');
@@ -844,6 +973,12 @@
             let totalPresent = 0;
 
             for (let d = 1; d <= daysInMonth; d++) {
+                const isOff = isWeeklyDayOff(year, month, d);
+                if (isOff) {
+                    row.push('OFF');
+                    continue;
+                }
+
                 const dayPadded = String(d).padStart(2, '0');
                 const dateKey = `${yearStr}-${monthStr}-${dayPadded}`;
                 const presentForDay = attendanceCache[dateKey] || [];
@@ -888,14 +1023,34 @@
                 [daysInMonth + 3]: { cellWidth: 34, fontStyle: 'bold', textColor: [0, 0, 0], fillColor: [248, 248, 248] }
             },
             didParseCell: function (data) {
-                if (data.section === 'body' && data.column.index >= 3 && data.column.index <= daysInMonth + 2) {
-                    data.cell.rawStatus = data.cell.raw;
-                    data.cell.text = [''];
+                if (data.column.index >= 3 && data.column.index <= daysInMonth + 2) {
+                    const dayIdx = data.column.index - 3;
+                    const isOff = dayOffFlags[dayIdx];
+
+                    if (data.section === 'head' && isOff) {
+                        data.cell.styles.fillColor = [205, 205, 205];
+                        data.cell.styles.textColor = [50, 50, 50];
+                    }
+
+                    if (data.section === 'body') {
+                        data.cell.rawStatus = data.cell.raw;
+                        if (isOff) {
+                            data.cell.styles.fillColor = [238, 238, 238];
+                            data.cell.styles.textColor = [85, 85, 85];
+                            data.cell.styles.fontSize = 5.5;
+                            data.cell.styles.fontStyle = 'bold';
+                            data.cell.text = ['OFF'];
+                        } else {
+                            data.cell.text = [''];
+                        }
+                    }
                 }
             },
             didDrawCell: function (data) {
                 if (data.section === 'body' && data.column.index >= 3 && data.column.index <= daysInMonth + 2) {
                     const status = data.cell.rawStatus;
+                    if (status === 'OFF') return;
+
                     const cx = data.cell.x + data.cell.width / 2;
                     const cy = data.cell.y + data.cell.height / 2;
 
@@ -914,8 +1069,8 @@
             }
         });
 
-        doc.save(`Attendance_${CLASS_INFO.section.replace(/\s+/g, '_')}_${monthName}_${year}_BW.pdf`);
-        setActionMessage(`✔ ${monthName} ${year} B&W PDF downloaded.`, '#15803d');
+        doc.save(`Attendance_${CLASS_INFO.section.replace(/\s+/g, '_')}_${monthName}_${year}_A4_BW.pdf`);
+        setActionMessage(`✔ ${monthName} ${year} A4 B&W PDF downloaded.`, '#15803d');
     }
 </script>
 
