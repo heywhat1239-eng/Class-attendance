@@ -3,18 +3,20 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Class Attendance Register</title>
+    <title>Class Attendance Register — Teacher Portal</title>
     <!-- jsPDF & AutoTable CDN for PDF Generation -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
 
-    <!-- Firebase SDK (Compat version for easy standalone HTML usage) -->
+    <!-- Firebase SDK (Compat version for standalone HTML usage) -->
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
     <style>
         :root {
             --primary: #1d4ed8;
+            --primary-dark: #1e3a8a;
             --primary-soft: #eff6ff;
             --success: #15803d;
             --success-bg: #dcfce7;
@@ -45,9 +47,425 @@
             padding-bottom: 100px;
         }
 
+        body.auth-mode-bg {
+            min-height: 100vh;
+            padding: 20px 14px;
+            background:
+                radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.38), transparent 42%),
+                radial-gradient(circle at 88% 15%, rgba(99, 102, 241, 0.42), transparent 45%),
+                radial-gradient(circle at 50% 92%, rgba(16, 185, 129, 0.22), transparent 48%),
+                linear-gradient(135deg, #090d16 0%, #0f172a 55%, #172554 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
         .app-wrap {
-            max-width: 820px;
+            max-width: 860px;
+            width: 100%;
             margin: 0 auto;
+        }
+
+        .auth-shell {
+            max-width: 440px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Glassmorphism Auth Card */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.11);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 22px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+            padding: 26px 22px;
+            color: #f8fafc;
+        }
+
+        .glass-brand {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .glass-icon-badge {
+            width: 52px;
+            height: 52px;
+            margin: 0 auto 12px;
+            border-radius: 16px;
+            background: linear-gradient(135deg, rgba(96, 165, 250, 0.35), rgba(129, 140, 248, 0.3));
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            box-shadow: 0 10px 25px rgba(37, 99, 235, 0.25);
+        }
+
+        .glass-brand h1 {
+            font-size: 21px;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+            color: #ffffff;
+        }
+
+        .glass-brand p {
+            font-size: 13px;
+            color: rgba(226, 232, 240, 0.82);
+            margin-top: 4px;
+        }
+
+        .glass-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            background: rgba(15, 23, 42, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            padding: 5px;
+            border-radius: 14px;
+            margin-bottom: 18px;
+        }
+
+        .glass-tab-btn {
+            border: none;
+            background: transparent;
+            padding: 10px 12px;
+            border-radius: 10px;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: rgba(203, 213, 225, 0.8);
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .glass-tab-btn.active {
+            background: rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+        }
+
+        .glass-group {
+            margin-bottom: 14px;
+        }
+
+        .glass-group label {
+            display: block;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: rgba(241, 245, 249, 0.9);
+            margin-bottom: 6px;
+        }
+
+        .input-with-eye {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .glass-input {
+            width: 100%;
+            background: rgba(15, 23, 42, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 12px;
+            padding: 12px 44px 12px 14px;
+            font-size: 14px;
+            color: #ffffff;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+
+        .glass-input.no-eye {
+            padding-right: 14px;
+        }
+
+        .glass-input::placeholder {
+            color: rgba(148, 163, 184, 0.72);
+        }
+
+        .glass-input:focus {
+            border-color: rgba(125, 211, 252, 0.85);
+            background: rgba(15, 23, 42, 0.65);
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+        }
+
+        .eye-toggle-btn {
+            position: absolute;
+            right: 8px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: rgba(226, 232, 240, 0.9);
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        .eye-toggle-btn:hover {
+            background: rgba(255, 255, 255, 0.18);
+            color: #ffffff;
+        }
+
+        .auth-meta-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+            gap: 8px;
+        }
+
+        .security-tag {
+            font-size: 11.5px;
+            color: rgba(187, 247, 208, 0.9);
+            font-weight: 600;
+        }
+
+        .link-btn {
+            background: none;
+            border: none;
+            color: #93c5fd;
+            font-size: 12.5px;
+            font-weight: 700;
+            cursor: pointer;
+            text-decoration: none;
+        }
+
+        .link-btn:hover {
+            color: #bfdbfe;
+            text-decoration: underline;
+        }
+
+        .btn-glass-primary {
+            width: 100%;
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            padding: 13px 16px;
+            border-radius: 12px;
+            font-size: 14.5px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 10px 24px -6px rgba(37, 99, 235, 0.55);
+            transition: transform 0.14s ease, filter 0.18s ease;
+        }
+
+        .btn-glass-primary:hover {
+            filter: brightness(1.08);
+        }
+
+        .btn-glass-primary:active {
+            transform: scale(0.985);
+        }
+
+        .btn-glass-primary:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .glass-feedback {
+            margin-top: 10px;
+            font-size: 12.5px;
+            font-weight: 600;
+            min-height: 18px;
+            text-align: center;
+            line-height: 1.45;
+        }
+
+        .glass-error {
+            color: #fca5a5;
+        }
+
+        .glass-success {
+            color: #86efac;
+        }
+
+        /* Setup Cards */
+        .panel-card {
+            background: var(--card);
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+            padding: 20px;
+            margin-bottom: 14px;
+        }
+
+        .brand-banner {
+            background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+            color: #ffffff;
+            padding: 18px 20px;
+            border-radius: var(--radius);
+            box-shadow: 0 8px 20px -6px rgba(29, 78, 216, 0.35);
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .brand-banner h1 {
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        .brand-banner p {
+            font-size: 12.5px;
+            opacity: 0.9;
+            margin-top: 2px;
+        }
+
+        .form-group {
+            margin-bottom: 13px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text);
+            margin-bottom: 6px;
+        }
+
+        .form-control, .form-select, .paste-area {
+            width: 100%;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 11px 13px;
+            font-size: 14px;
+            color: var(--text);
+            background: #ffffff;
+            outline: none;
+            transition: border-color 0.15s ease;
+        }
+
+        .form-control:focus, .form-select:focus, .paste-area:focus {
+            border-color: var(--primary);
+        }
+
+        .paste-area {
+            min-height: 175px;
+            font-family: Consolas, Monaco, 'Courier New', monospace;
+            font-size: 13px;
+            line-height: 1.45;
+            resize: vertical;
+        }
+
+        .btn-primary {
+            width: 100%;
+            background: var(--primary);
+            color: #ffffff;
+            border: none;
+            padding: 13px 16px;
+            border-radius: 11px;
+            font-size: 14.5px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 5px 12px -3px rgba(29, 78, 216, 0.35);
+        }
+
+        .btn-primary:hover {
+            background: #1e40af;
+        }
+
+        .btn-secondary {
+            background: var(--bg);
+            color: var(--text);
+            border: 1px solid var(--border);
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .btn-secondary:hover {
+            background: #e2e8f0;
+        }
+
+        .btn-logout {
+            background: rgba(255, 255, 255, 0.18);
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            padding: 8px 12px;
+            border-radius: 9px;
+            font-size: 12.5px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .btn-logout:hover {
+            background: rgba(255, 255, 255, 0.28);
+        }
+
+        .error-text {
+            color: var(--danger);
+            font-size: 12.5px;
+            font-weight: 600;
+            margin-top: 8px;
+            min-height: 18px;
+        }
+
+        .step-badge {
+            display: inline-block;
+            background: var(--primary-soft);
+            color: var(--primary);
+            font-size: 11.5px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+            margin-bottom: 8px;
+        }
+
+        .preview-box {
+            margin-top: 12px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: #f8fafc;
+            overflow: hidden;
+        }
+
+        .preview-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 12px;
+            background: #e2e8f0;
+            font-size: 12.5px;
+            font-weight: 700;
+        }
+
+        .preview-table-wrap {
+            max-height: 240px;
+            overflow-y: auto;
+        }
+
+        table.preview-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        table.preview-table th, table.preview-table td {
+            padding: 8px 10px;
+            border-bottom: 1px solid var(--border);
+            text-align: left;
+        }
+
+        table.preview-table th {
+            background: #f1f5f9;
+            font-weight: 700;
+            position: sticky;
+            top: 0;
         }
 
         /* Header Card */
@@ -75,10 +493,17 @@
             letter-spacing: 0.2px;
         }
 
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
         .sync-badge {
             font-size: 11px;
             font-weight: 600;
-            padding: 4px 10px;
+            padding: 5px 10px;
             border-radius: 999px;
             background: rgba(255, 255, 255, 0.18);
             border: 1px solid rgba(255, 255, 255, 0.28);
@@ -453,63 +878,267 @@
         }
     </style>
 </head>
-<body>
+<body class="auth-mode-bg">
 
 <div class="app-wrap">
-    <!-- Top Section & Class Teacher Info -->
-    <div class="header-card">
-        <div class="header-top">
-            <h1>📋 Attendance Sheet</h1>
-            <span class="sync-badge" id="dbStatusBadge">Connecting DB...</span>
-        </div>
-        <div class="meta-grid">
-            <div class="meta-pill">
-                <span>Section</span>
-                <strong id="displaySection"></strong>
+    <!-- 1. GLASSY LOGIN / SIGN UP / FORGOT PASSWORD / NEW PASSWORD VIEW -->
+    <div id="authView" class="auth-shell hidden">
+        <div class="glass-card">
+            <div class="glass-brand">
+                <div class="glass-icon-badge">🎓</div>
+                <h1>Teacher Attendance Portal</h1>
+                <p>Secure Faculty Access & Roster Control</p>
             </div>
-            <div class="meta-pill">
-                <span>Class Teacher</span>
-                <strong id="displayTeacher"></strong>
+
+            <div id="loginSignupBox">
+                <div class="glass-tabs">
+                    <button type="button" class="glass-tab-btn active" id="tabLoginBtn" onclick="switchAuthTab('login')">Login</button>
+                    <button type="button" class="glass-tab-btn" id="tabSignupBtn" onclick="switchAuthTab('signup')">Sign Up</button>
+                </div>
+
+                <div class="glass-group">
+                    <label for="authEmail">Teacher Email</label>
+                    <input type="email" id="authEmail" class="glass-input no-eye" placeholder="name@institution.edu" autocomplete="off">
+                </div>
+
+                <div class="glass-group">
+                    <label for="authPassword">Password</label>
+                    <div class="input-with-eye">
+                        <input type="password" id="authPassword" class="glass-input" placeholder="Enter password (min 6 chars)" autocomplete="new-password">
+                        <button type="button" class="eye-toggle-btn" id="eyeAuthPass" aria-label="Toggle password visibility" onclick="togglePasswordVisibility('authPassword', 'eyeAuthPass')">👁</button>
+                    </div>
+                </div>
+
+                <div class="glass-group hidden" id="confirmPasswordGroup">
+                    <label for="authConfirmPassword">Confirm Password</label>
+                    <div class="input-with-eye">
+                        <input type="password" id="authConfirmPassword" class="glass-input" placeholder="Re-enter password" autocomplete="new-password">
+                        <button type="button" class="eye-toggle-btn" id="eyeConfirmPass" aria-label="Toggle confirm password visibility" onclick="togglePasswordVisibility('authConfirmPassword', 'eyeConfirmPass')">👁</button>
+                    </div>
+                </div>
+
+                <div class="auth-meta-row">
+                    <span class="security-tag">🛡️ Encrypted Session</span>
+                    <button type="button" class="link-btn" id="forgotPassBtn" onclick="openForgotPasswordView()">Forgot Password?</button>
+                </div>
+
+                <button type="button" class="btn-glass-primary" id="authSubmitBtn" onclick="handleAuthSubmit()">Login to Portal</button>
+                <div class="glass-feedback glass-error" id="authErrorMsg"></div>
+            </div>
+
+            <div id="forgotPasswordBox" class="hidden">
+                <div style="margin-bottom:14px;">
+                    <h2 style="font-size:17px; font-weight:700; color:#ffffff; margin-bottom:4px;">Forgot Password</h2>
+                    <p style="font-size:12.5px; color:rgba(226,232,240,0.82); line-height:1.45;">
+                        Enter your registered email address to receive a password reset link. Clicking the link opens the new password screen.
+                    </p>
+                </div>
+
+                <div class="glass-group">
+                    <label for="resetEmailInput">Registered Teacher Email</label>
+                    <input type="email" id="resetEmailInput" class="glass-input no-eye" placeholder="name@institution.edu" autocomplete="off">
+                </div>
+
+                <button type="button" class="btn-glass-primary" id="sendResetBtn" onclick="handleSendPasswordReset()">Send Reset Link</button>
+                <div style="text-align:center; margin-top:12px;">
+                    <button type="button" class="link-btn" onclick="backToLoginView()">← Back to Login</button>
+                </div>
+                <div class="glass-feedback" id="resetStatusMsg"></div>
+            </div>
+
+            <div id="setNewPasswordBox" class="hidden">
+                <div style="margin-bottom:14px;">
+                    <h2 style="font-size:17px; font-weight:700; color:#ffffff; margin-bottom:4px;">Set New Password</h2>
+                    <p style="font-size:12.5px; color:rgba(226,232,240,0.82); line-height:1.45;" id="resetAccountSubtitle">
+                        Create a new password for your account.
+                    </p>
+                </div>
+
+                <div class="glass-group">
+                    <label for="newPasswordInput">New Password</label>
+                    <div class="input-with-eye">
+                        <input type="password" id="newPasswordInput" class="glass-input" placeholder="Enter new password (min 6 chars)" autocomplete="new-password">
+                        <button type="button" class="eye-toggle-btn" id="eyeNewPass" aria-label="Toggle new password visibility" onclick="togglePasswordVisibility('newPasswordInput', 'eyeNewPass')">👁</button>
+                    </div>
+                </div>
+
+                <div class="glass-group">
+                    <label for="confirmNewPasswordInput">Confirm New Password</label>
+                    <div class="input-with-eye">
+                        <input type="password" id="confirmNewPasswordInput" class="glass-input" placeholder="Confirm new password" autocomplete="new-password">
+                        <button type="button" class="eye-toggle-btn" id="eyeConfirmNewPass" aria-label="Toggle confirm new password visibility" onclick="togglePasswordVisibility('confirmNewPasswordInput', 'eyeConfirmNewPass')">👁</button>
+                    </div>
+                </div>
+
+                <button type="button" class="btn-glass-primary" id="saveNewPassBtn" onclick="handleConfirmNewPassword()">Update Password</button>
+                <div style="text-align:center; margin-top:12px;">
+                    <button type="button" class="link-btn" onclick="backToLoginView()">← Back to Login</button>
+                </div>
+                <div class="glass-feedback" id="newPassStatusMsg"></div>
             </div>
         </div>
     </div>
 
-    <!-- Date Selection, PDF Export & Summary -->
-    <div class="controls-card">
-        <div class="controls-row">
-            <div class="date-box">
-                <label for="attendanceDate">Date:</label>
-                <input type="date" id="attendanceDate" onchange="onDateChange()">
+    <!-- 2. ONBOARDING STEP 1: TEACHER NAME & SECTION SETUP -->
+    <div id="profileSetupView" class="hidden">
+        <div class="brand-banner">
+            <div>
+                <h1>🧑‍🏫 Teacher Profile Setup</h1>
+                <p id="setupEmailLabel"></p>
             </div>
-            <button class="btn-pdf" onclick="downloadMonthlyPDF()">
-                <span>⬇</span> Download Month PDF
+            <button type="button" class="btn-logout" onclick="logoutTeacher()">Logout</button>
+        </div>
+
+        <div class="panel-card">
+            <span class="step-badge">STEP 1 OF 2 • PROFILE & SECTION</span>
+            <h2 style="font-size:18px; margin-bottom:14px;">Set Class Teacher Name & Section</h2>
+
+            <div class="form-group">
+                <label for="setupTeacherName">Full Name (Class Teacher)</label>
+                <input type="text" id="setupTeacherName" class="form-control" placeholder="e.g., Md. Karim Uddin">
+            </div>
+
+            <div class="form-group">
+                <label for="setupSectionSelect">Select Section</label>
+                <select id="setupSectionSelect" class="form-select" onchange="toggleCustomSectionInput()">
+                    <option value="Section A">Section A</option>
+                    <option value="Section B">Section B</option>
+                    <option value="Section C">Section C</option>
+                    <option value="Section D">Section D</option>
+                    <option value="CUSTOM">Other / Custom Section...</option>
+                </select>
+            </div>
+
+            <div class="form-group hidden" id="customSectionGroup">
+                <label for="setupCustomSection">Custom Section Name</label>
+                <input type="text" id="setupCustomSection" class="form-control" placeholder="e.g., Science-1 or Section E">
+            </div>
+
+            <button type="button" class="btn-primary" onclick="goToStudentPasteStep()">Next: Paste Student List →</button>
+            <div class="error-text" id="profileErrorMsg"></div>
+        </div>
+    </div>
+
+    <!-- 3. ONBOARDING STEP 2: SMART PASTE STUDENT LIST (ID / ROLL + NAME) -->
+    <div id="studentSetupView" class="hidden">
+        <div class="brand-banner">
+            <div>
+                <h1>📋 Smart Student List Setup</h1>
+                <p id="studentSetupMetaLabel"></p>
+            </div>
+            <button type="button" class="btn-logout" onclick="logoutTeacher()">Logout</button>
+        </div>
+
+        <div class="panel-card">
+            <span class="step-badge">STEP 2 OF 2 • SMART PASTE</span>
+            <h2 style="font-size:18px; margin-bottom:6px;">Paste Student ID / Roll & Name</h2>
+            <p style="font-size:13px; color:var(--muted); margin-bottom:12px;">
+                Paste your copied student list below. Each line can be <code>ID Name</code> or <code>SL ID Name</code>.
+            </p>
+
+            <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+                <button type="button" class="btn-secondary" onclick="pasteFromClipboard()">📋 Paste from Clipboard</button>
+                <button type="button" class="btn-secondary" onclick="clearPasteBox()">Clear Box</button>
+            </div>
+
+            <textarea
+                id="studentPasteTextarea"
+                class="paste-area"
+                placeholder="Example:
+25260002 Md. Shishir Ahmed
+25260004 Nazifa Jahan Samira
+25260005 Mubassara Sultana"
+                oninput="onStudentPasteInput()"
+            ></textarea>
+
+            <div class="preview-box">
+                <div class="preview-head">
+                    <span>Auto-Sorted Preview</span>
+                    <span id="parsedCountLabel">0 Students Ready</span>
+                </div>
+                <div class="preview-table-wrap">
+                    <table class="preview-table">
+                        <thead>
+                            <tr>
+                                <th style="width:60px;">SL</th>
+                                <th style="width:120px;">ID / Roll</th>
+                                <th>Student Name</th>
+                            </tr>
+                        </thead>
+                        <tbody id="parsedPreviewBody">
+                            <tr>
+                                <td colspan="3" style="text-align:center; color:var(--muted); padding:16px;">
+                                    Paste a student list to see the auto-sorted preview...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div style="display:flex; gap:10px; margin-top:16px; flex-wrap:wrap;">
+                <button type="button" class="btn-secondary" onclick="backToProfileStep()">← Back</button>
+                <button type="button" class="btn-primary" style="flex:1;" id="finishSetupBtn" onclick="saveTeacherSetupAndStart()">
+                    ✔ Save Profile & Open Attendance Sheet
+                </button>
+            </div>
+            <div class="error-text" id="studentSetupErrorMsg"></div>
+        </div>
+    </div>
+
+    <!-- 4. MAIN ATTENDANCE WORKSPACE -->
+    <div id="attendanceView" class="hidden">
+        <div class="header-card">
+            <div class="header-top">
+                <h1>📋 Attendance Sheet</h1>
+                <div class="header-actions">
+                    <span class="sync-badge" id="dbStatusBadge">Connecting DB...</span>
+                    <button type="button" class="btn-secondary" style="padding:6px 10px; font-size:12px;" onclick="editTeacherRoster()">Edit Class / Students</button>
+                    <button type="button" class="btn-logout" onclick="logoutTeacher()">Logout</button>
+                </div>
+            </div>
+            <div class="meta-grid">
+                <div class="meta-pill">
+                    <span>Section</span>
+                    <strong id="displaySection"></strong>
+                </div>
+                <div class="meta-pill">
+                    <span>Class Teacher</span>
+                    <strong id="displayTeacher"></strong>
+                </div>
+            </div>
+        </div>
+
+        <div class="controls-card">
+            <div class="controls-row">
+                <div class="date-box">
+                    <label for="attendanceDate">Date:</label>
+                    <input type="date" id="attendanceDate" onchange="onDateChange()">
+                </div>
+                <button type="button" class="btn-pdf" onclick="downloadMonthlyPDF()">
+                    <span>⬇</span> Download Month PDF
+                </button>
+            </div>
+
+            <div class="lock-banner" id="lockBanner">
+                🔒 Attendance for this date has been submitted to the database and is now Read-Only.
+            </div>
+
+            <div class="summary-strip" id="summaryStrip"></div>
+            <div class="helper-hint" id="helperHint">Tap anywhere on a row to mark Present — unmarked rows stay Absent.</div>
+        </div>
+
+        <div class="list-card" id="studentListContainer"></div>
+
+        <div class="bottom-submit-wrap">
+            <button type="button" class="btn-send-db" id="sendDbBtn" onclick="sendToDatabase()">
+                ☁ Send to Database & Next Day
             </button>
+            <div class="status-msg" id="actionStatusMsg"></div>
         </div>
-
-        <div class="lock-banner" id="lockBanner">
-            🔒 এই তারিখের হাজিরা ডাটাবেসে জমা দেওয়া হয়ে গেছে — এখন এটি Read-Only (এডিট করা যাবে না)।
-        </div>
-
-        <div class="summary-strip" id="summaryStrip"></div>
-        <div class="helper-hint" id="helperHint">Tap anywhere on a row to mark Present — unmarked rows stay Absent.</div>
-    </div>
-
-    <!-- Student Attendance List -->
-    <div class="list-card" id="studentListContainer"></div>
-
-    <!-- Bottom Send to Database & Lock Submitted Date -->
-    <div class="bottom-submit-wrap">
-        <button class="btn-send-db" id="sendDbBtn" onclick="sendToDatabase()">
-            ☁ Send to Database & Next Day
-        </button>
-        <div class="status-msg" id="actionStatusMsg"></div>
     </div>
 </div>
-
 <script>
-    // =========================================================================
-    // FIREBASE CONFIGURATION (Your Project Config)
-    // =========================================================================
     const firebaseConfig = {
         apiKey: "AIzaSyCk8vVmD4a7oMRUw3xmqoNPVsJil_uKVjs",
         authDomain: "class-attendance-db.firebaseapp.com",
@@ -521,122 +1150,562 @@
     };
 
     firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
     const db = firebase.firestore();
 
-    // =========================================================================
-    // EDITABLE CLASS INFO & STUDENT LIST (Serial \t ID \t Name)
-    // =========================================================================
-    const CLASS_INFO = {
-        section: "Section D (Science)",          // এখানে আপনার Section Name লিখুন
-        classTeacher: "MD. Ariful Islam"  // এখানে Class Teacher-এর নাম লিখুন
+    let authMode = 'login';
+    let currentUser = null;
+    let pendingResetOobCode = null;
+
+    let teacherProfile = {
+        name: "",
+        section: "",
+        email: "",
+        students: []
     };
+    let draftSetup = {
+        name: "",
+        section: ""
+    };
+    let parsedStudentsDraft = [];
 
-    const RAW_STUDENT_DATA = `
-01	25260002	Md. Shishir Ahmed
-02	25260004	Nazifa Jahan Samira
-03	25260005	Mubassara Sultana
-04	25260007	Ashiqur Islam Ashik
-05	25260010	S.M Mahir Absar Mahi
-06	25260033	Naajiya Noureen Noor
-07	25260039	Mosammat Sadria Islam
-08	25260045	Iftekhar Ahmed Mahim
-09	25260046	Adnan Hossain
-10	25260116	Shiam Islam Mahim
-11	25260142	Junayed Ahmed Shahed
-12	25260151	Md. Adnan Sami
-13	25260156	Al-Zaziatul Shimul
-14	25260159	Abu Yeasin Hawlader
-15	25260175	Sanjida Akhter
-16	25260180	Shamsur Duha
-17	25260182	Md. Arafat
-18	25260188	Ohna Tasnim Ria
-19	25260191	Najmi Nur Sneha
-20	25260194	Ahnaf Al Hasan
-21	25260221	Fazly Elahi Labib
-22	25260224	Mahidi Hasan Hera
-23	25260260	Al Sabah
-24	25260264	Md, Fozlay Rabby
-25	25260266	Mariya Akter Munni
-26	25260269	Md, Ismail Prodhan
-27	25260272	Nusrat Jahan Lamia
-28	25260274	Md. Omor Faruk
-29	25260277	Arafath Hasan
-30	25260279	Umma Ayman Alif
-31	25260286	An-Nour
-32	25260296	Rajmi Nur Mahmud Aiyan
-33	25260298	Kazi Tanjim
-34	25260299	Sharia Nazim Mehrab
-35	25260313	Esrat Jahan Eva
-36	25260324	Faria Akter Mim
-37	25260325	Afrin Jahan Ohana
-38	25260326	Md. Asaduzzaman Sneho
-39	25260331	Junayed Abdullah Kafi
-40	25260339	Sayem Uddin
-41	25260341	Jannatul Naom Raisa
-42	25260345	Mominul Hoque
-43	25260358	Mariam Afroz Bindu
-44	25260359	Tasfiyah Sultana
-45	25260364	Amit Chandra Shil
-46	25260368	Rayhan Ahmed Mugdho
-47	25260370	Md, Asik Al Hasan
-48	25260372	Mst. Soudia Afrin Mohna
-49	25260374	Fatema Akter
-50	25260382	Main Uddin
-51	25260388	Md. Taif
-52	25260389	Arman Hasan
-53	25260390	Khandoker Atiq Aziz
-54	25260392	Nafis Fuad
-55	25260393	Tanjim Ahmed
-56	25260394	Urmi Akter
-57	25260395	Mohibul Islam Sourov
-58	25260398	Tasin Mostafa Durubc
-59	25260400	Syed Tanvir Islam
-60	25260401	Md. Imrul Kayes
-61	25260586	Riajus Salehin Ratim
-62	25260662	Afrin Khan Siam
-`;
-
-    function parseStudents(rawText) {
-        return rawText
-            .split(/\r?\n/)
-            .map(line => line.trim())
-            .filter(Boolean)
-            .map((line, idx) => {
-                const match = line.match(/^(\d+)\s+(\S+)\s+(.+)$/);
-                if (match) {
-                    return {
-                        sl: match[1].trim(),
-                        id: match[2].trim(),
-                        name: match[3].trim()
-                    };
-                }
-                const parts = line.split(/\s+/);
-                return {
-                    sl: String(idx + 1).padStart(2, '0'),
-                    id: parts[0] || String(idx + 1),
-                    name: parts.slice(1).join(' ') || 'Unknown'
-                };
-            });
-    }
-
-    const students = parseStudents(RAW_STUDENT_DATA);
-
-    // Local cache + Firestore synced map: { "YYYY-MM-DD": ["25260002", ...] }
-    const LOCAL_KEY = 'class_att_firebase_cache_v1';
-    const LOCKED_DATES_KEY = 'class_att_locked_dates_v1';
-
-    let attendanceCache = JSON.parse(localStorage.getItem(LOCAL_KEY)) || {};
-    let lockedDatesSet = new Set(JSON.parse(localStorage.getItem(LOCKED_DATES_KEY)) || []);
+    let attendanceCache = {};
+    let lockedDatesSet = new Set();
     let currentPresentSet = new Set();
     let isCurrentDateLocked = false;
     let isSubmitting = false;
 
+    function getCacheKey(uid) {
+        return `class_att_cache_${uid}_v1`;
+    }
+
+    function getLockedKey(uid) {
+        return `class_att_locked_${uid}_v1`;
+    }
+
     function saveLocalCache() {
-        localStorage.setItem(LOCAL_KEY, JSON.stringify(attendanceCache));
+        if (!currentUser) return;
+        localStorage.setItem(getCacheKey(currentUser.uid), JSON.stringify(attendanceCache));
     }
 
     function saveLockedDates() {
-        localStorage.setItem(LOCKED_DATES_KEY, JSON.stringify(Array.from(lockedDatesSet)));
+        if (!currentUser) return;
+        localStorage.setItem(getLockedKey(currentUser.uid), JSON.stringify(Array.from(lockedDatesSet)));
+    }
+
+    function syncBodyTheme(viewId) {
+        document.body.classList.toggle('auth-mode-bg', viewId === 'authView');
+    }
+
+    function showView(viewId) {
+        syncBodyTheme(viewId);
+        ['authView', 'profileSetupView', 'studentSetupView', 'attendanceView'].forEach(id => {
+            document.getElementById(id).classList.toggle('hidden', id !== viewId);
+        });
+    }
+
+    function resetAllPasswordInputsToHidden() {
+        const pairs = [
+            ['authPassword', 'eyeAuthPass'],
+            ['authConfirmPassword', 'eyeConfirmPass'],
+            ['newPasswordInput', 'eyeNewPass'],
+            ['confirmNewPasswordInput', 'eyeConfirmNewPass']
+        ];
+        pairs.forEach(([inputId, btnId]) => {
+            const input = document.getElementById(inputId);
+            const btn = document.getElementById(btnId);
+            if (input) input.type = 'password';
+            if (btn) btn.textContent = '👁';
+        });
+    }
+
+    function togglePasswordVisibility(inputId, btnId) {
+        const input = document.getElementById(inputId);
+        const btn = document.getElementById(btnId);
+        if (!input) return;
+
+        const isHidden = input.type === 'password';
+        input.type = isHidden ? 'text' : 'password';
+        if (btn) {
+            btn.textContent = isHidden ? '🙈' : '👁';
+        }
+    }
+
+    function clearAuthInputs() {
+        document.getElementById('authEmail').value = '';
+        document.getElementById('authPassword').value = '';
+        document.getElementById('authConfirmPassword').value = '';
+        document.getElementById('resetEmailInput').value = '';
+        document.getElementById('newPasswordInput').value = '';
+        document.getElementById('confirmNewPasswordInput').value = '';
+        document.getElementById('authErrorMsg').textContent = '';
+        document.getElementById('resetStatusMsg').textContent = '';
+        document.getElementById('resetStatusMsg').className = 'glass-feedback';
+        document.getElementById('newPassStatusMsg').textContent = '';
+        document.getElementById('newPassStatusMsg').className = 'glass-feedback';
+        resetAllPasswordInputsToHidden();
+    }
+
+    function showAuthSubBox(boxId) {
+        ['loginSignupBox', 'forgotPasswordBox', 'setNewPasswordBox'].forEach(id => {
+            document.getElementById(id).classList.toggle('hidden', id !== boxId);
+        });
+    }
+
+    function switchAuthTab(mode) {
+        authMode = mode;
+        const isSignup = mode === 'signup';
+        document.getElementById('tabLoginBtn').classList.toggle('active', !isSignup);
+        document.getElementById('tabSignupBtn').classList.toggle('active', isSignup);
+        document.getElementById('confirmPasswordGroup').classList.toggle('hidden', !isSignup);
+        document.getElementById('authSubmitBtn').textContent = isSignup ? 'Create Teacher Account' : 'Login to Portal';
+        document.getElementById('forgotPassBtn').style.visibility = isSignup ? 'hidden' : 'visible';
+        document.getElementById('authErrorMsg').textContent = '';
+        document.getElementById('authPassword').value = '';
+        document.getElementById('authConfirmPassword').value = '';
+        resetAllPasswordInputsToHidden();
+    }
+
+    function openForgotPasswordView() {
+        const currentEmail = document.getElementById('authEmail').value.trim();
+        showAuthSubBox('forgotPasswordBox');
+        document.getElementById('resetEmailInput').value = currentEmail;
+        document.getElementById('resetStatusMsg').textContent = '';
+        document.getElementById('resetStatusMsg').className = 'glass-feedback';
+    }
+
+    function backToLoginView() {
+        pendingResetOobCode = null;
+        if (window.location.search && window.location.search.includes('oobCode=')) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
+        showAuthSubBox('loginSignupBox');
+        document.getElementById('authPassword').value = '';
+        document.getElementById('authConfirmPassword').value = '';
+        document.getElementById('resetStatusMsg').textContent = '';
+        document.getElementById('newPassStatusMsg').textContent = '';
+        document.getElementById('authErrorMsg').textContent = '';
+        resetAllPasswordInputsToHidden();
+    }
+
+    async function handleSendPasswordReset() {
+        const email = document.getElementById('resetEmailInput').value.trim();
+        const statusEl = document.getElementById('resetStatusMsg');
+        statusEl.className = 'glass-feedback glass-error';
+        statusEl.textContent = '';
+
+        if (!email) {
+            statusEl.textContent = 'Please enter your registered email address.';
+            return;
+        }
+
+        const btn = document.getElementById('sendResetBtn');
+        btn.disabled = true;
+        btn.textContent = 'Sending Reset Link...';
+
+        try {
+            const actionCodeSettings = {
+                url: window.location.href.split('?')[0],
+                handleCodeInApp: true
+            };
+            await auth.sendPasswordResetEmail(email, actionCodeSettings);
+            statusEl.className = 'glass-feedback glass-success';
+            statusEl.textContent = 'Password reset link sent! Open the link in your email to set a new password.';
+        } catch (err) {
+            statusEl.className = 'glass-feedback glass-error';
+            statusEl.textContent = err.message || 'Unable to send reset link. Check your email.';
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Send Reset Link';
+        }
+    }
+
+    async function handleConfirmNewPassword() {
+        const newPass = document.getElementById('newPasswordInput').value;
+        const confirmNewPass = document.getElementById('confirmNewPasswordInput').value;
+        const statusEl = document.getElementById('newPassStatusMsg');
+        statusEl.className = 'glass-feedback glass-error';
+        statusEl.textContent = '';
+
+        if (!pendingResetOobCode) {
+            statusEl.textContent = 'Invalid or expired reset code. Please request a new reset link.';
+            return;
+        }
+        if (!newPass || newPass.length < 6) {
+            statusEl.textContent = 'New password must be at least 6 characters long.';
+            return;
+        }
+        if (newPass !== confirmNewPass) {
+            statusEl.textContent = 'New password and confirm password do not match.';
+            return;
+        }
+
+        const btn = document.getElementById('saveNewPassBtn');
+        btn.disabled = true;
+        btn.textContent = 'Updating Password...';
+
+        try {
+            await auth.confirmPasswordReset(pendingResetOobCode, newPass);
+            pendingResetOobCode = null;
+            if (window.location.search) {
+                window.history.replaceState({}, document.title, window.location.pathname);
+            }
+            showAuthSubBox('loginSignupBox');
+            switchAuthTab('login');
+            clearAuthInputs();
+            document.getElementById('authErrorMsg').className = 'glass-feedback glass-success';
+            document.getElementById('authErrorMsg').textContent = 'Password updated successfully! Please log in with your new password.';
+        } catch (err) {
+            statusEl.className = 'glass-feedback glass-error';
+            statusEl.textContent = err.message || 'Failed to update password. Request a fresh link.';
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Update Password';
+        }
+    }
+
+    async function checkIncomingResetLink() {
+        const params = new URLSearchParams(window.location.search);
+        const mode = params.get('mode');
+        const oobCode = params.get('oobCode');
+
+        if (mode === 'resetPassword' && oobCode) {
+            pendingResetOobCode = oobCode;
+            showView('authView');
+            showAuthSubBox('setNewPasswordBox');
+            const subEl = document.getElementById('resetAccountSubtitle');
+            const statusEl = document.getElementById('newPassStatusMsg');
+
+            try {
+                const email = await auth.verifyPasswordResetCode(oobCode);
+                if (email) {
+                    subEl.textContent = `Set a new password for ${email}.`;
+                }
+            } catch (err) {
+                statusEl.className = 'glass-feedback glass-error';
+                statusEl.textContent = err.message || 'This reset link is invalid or expired.';
+            }
+            return true;
+        }
+        return false;
+    }
+
+    async function handleAuthSubmit() {
+        const email = document.getElementById('authEmail').value.trim();
+        const password = document.getElementById('authPassword').value;
+        const confirmPassword = document.getElementById('authConfirmPassword').value;
+        const errEl = document.getElementById('authErrorMsg');
+        errEl.className = 'glass-feedback glass-error';
+        errEl.textContent = '';
+
+        if (!email || !password) {
+            errEl.textContent = 'Please enter both email and password.';
+            return;
+        }
+
+        if (authMode === 'signup') {
+            if (!confirmPassword) {
+                errEl.textContent = 'Please confirm your password.';
+                return;
+            }
+            if (password !== confirmPassword) {
+                errEl.textContent = 'Password and Confirm Password do not match.';
+                return;
+            }
+        }
+
+        const btn = document.getElementById('authSubmitBtn');
+        btn.disabled = true;
+        btn.textContent = authMode === 'login' ? 'Logging in...' : 'Creating Account...';
+
+        try {
+            if (authMode === 'signup') {
+                await auth.createUserWithEmailAndPassword(email, password);
+            } else {
+                await auth.signInWithEmailAndPassword(email, password);
+            }
+        } catch (err) {
+            errEl.textContent = err.message || 'Authentication failed.';
+        } finally {
+            btn.disabled = false;
+            btn.textContent = authMode === 'login' ? 'Login to Portal' : 'Create Teacher Account';
+        }
+    }
+
+    async function logoutTeacher() {
+        clearAuthInputs();
+        switchAuthTab('login');
+        backToLoginView();
+        await auth.signOut();
+        clearAuthInputs();
+        switchAuthTab('login');
+        backToLoginView();
+    }
+
+    auth.onAuthStateChanged(async (user) => {
+        if (!user) {
+            currentUser = null;
+            teacherProfile = { name: "", section: "", email: "", students: [] };
+            attendanceCache = {};
+            lockedDatesSet = new Set();
+            currentPresentSet = new Set();
+            clearAuthInputs();
+            switchAuthTab('login');
+
+            const handledReset = await checkIncomingResetLink();
+            if (!handledReset) {
+                backToLoginView();
+                showView('authView');
+            }
+            return;
+        }
+
+        currentUser = user;
+        attendanceCache = JSON.parse(localStorage.getItem(getCacheKey(user.uid))) || {};
+        lockedDatesSet = new Set(JSON.parse(localStorage.getItem(getLockedKey(user.uid))) || []);
+
+        await loadTeacherProfileAndStart(user);
+    });
+
+    async function loadTeacherProfileAndStart(user) {
+        try {
+            const doc = await db.collection('teachers').doc(user.uid).get();
+            if (doc.exists && doc.data().name && doc.data().section && Array.isArray(doc.data().students) && doc.data().students.length > 0) {
+                const data = doc.data();
+                teacherProfile = {
+                    name: data.name,
+                    section: data.section,
+                    email: user.email || '',
+                    students: data.students
+                };
+                await initAttendanceWorkspace();
+            } else {
+                openProfileSetup(user.email || '');
+            }
+        } catch (err) {
+            console.error(err);
+            openProfileSetup(user.email || '');
+        }
+    }
+
+    function openProfileSetup(emailText) {
+        document.getElementById('setupEmailLabel').textContent = `Account: ${emailText}`;
+        document.getElementById('setupTeacherName').value = teacherProfile.name || '';
+        document.getElementById('profileErrorMsg').textContent = '';
+
+        const selectEl = document.getElementById('setupSectionSelect');
+        const customGroup = document.getElementById('customSectionGroup');
+        const customInput = document.getElementById('setupCustomSection');
+
+        const presetValues = ['Section A', 'Section B', 'Section C', 'Section D'];
+        if (teacherProfile.section && !presetValues.includes(teacherProfile.section)) {
+            selectEl.value = 'CUSTOM';
+            customGroup.classList.remove('hidden');
+            customInput.value = teacherProfile.section;
+        } else {
+            selectEl.value = teacherProfile.section || 'Section A';
+            customGroup.classList.add('hidden');
+            customInput.value = '';
+        }
+
+        showView('profileSetupView');
+    }
+
+    function toggleCustomSectionInput() {
+        const val = document.getElementById('setupSectionSelect').value;
+        document.getElementById('customSectionGroup').classList.toggle('hidden', val !== 'CUSTOM');
+    }
+
+    function goToStudentPasteStep() {
+        const name = document.getElementById('setupTeacherName').value.trim();
+        const selectedSec = document.getElementById('setupSectionSelect').value;
+        const customSec = document.getElementById('setupCustomSection').value.trim();
+        const section = selectedSec === 'CUSTOM' ? customSec : selectedSec;
+        const errEl = document.getElementById('profileErrorMsg');
+
+        if (!name) {
+            errEl.textContent = 'Please enter your name to set as Class Teacher.';
+            return;
+        }
+        if (!section) {
+            errEl.textContent = 'Please select or enter a section.';
+            return;
+        }
+
+        errEl.textContent = '';
+        draftSetup = { name, section };
+
+        document.getElementById('studentSetupMetaLabel').textContent =
+            `Class Teacher: ${draftSetup.name} • Section: ${draftSetup.section}`;
+
+        const textarea = document.getElementById('studentPasteTextarea');
+        if (!textarea.value.trim() && Array.isArray(teacherProfile.students) && teacherProfile.students.length > 0) {
+            textarea.value = teacherProfile.students.map(s => `${s.id}\t${s.name}`).join('\n');
+        }
+
+        onStudentPasteInput();
+        showView('studentSetupView');
+    }
+
+    function backToProfileStep() {
+        showView('profileSetupView');
+    }
+
+    function parsePastedStudentList(rawText) {
+        const lines = rawText
+            .split(/\r?\n/)
+            .map(l => l.trim())
+            .filter(Boolean);
+
+        const parsed = [];
+
+        lines.forEach((line, index) => {
+            let cleaned = line.replace(/^[\-\*\•]+\s*/, '').trim();
+
+            let match = cleaned.match(/^(\d{1,3})[\t\s]+([A-Za-z0-9_-]{2,})[\t\s,\-:]+(.+)$/);
+            if (match) {
+                parsed.push({
+                    sl: String(index + 1).padStart(2, '0'),
+                    id: match[2].trim(),
+                    name: match[3].trim()
+                });
+                return;
+            }
+
+            match = cleaned.match(/^([A-Za-z0-9_-]+)[\t,;:\-]+(.+)$/);
+            if (match) {
+                parsed.push({
+                    sl: String(index + 1).padStart(2, '0'),
+                    id: match[1].trim(),
+                    name: match[2].trim()
+                });
+                return;
+            }
+
+            const parts = cleaned.split(/\s+/);
+            if (parts.length >= 2) {
+                parsed.push({
+                    sl: String(index + 1).padStart(2, '0'),
+                    id: parts[0].trim(),
+                    name: parts.slice(1).join(' ').trim()
+                });
+            } else {
+                parsed.push({
+                    sl: String(index + 1).padStart(2, '0'),
+                    id: String(index + 1).padStart(2, '0'),
+                    name: parts[0].trim()
+                });
+            }
+        });
+
+        return parsed.map((st, idx) => ({
+            sl: String(idx + 1).padStart(2, '0'),
+            id: st.id,
+            name: st.name
+        }));
+    }
+
+    function onStudentPasteInput() {
+        const raw = document.getElementById('studentPasteTextarea').value;
+        parsedStudentsDraft = parsePastedStudentList(raw);
+        renderParsedPreview();
+    }
+
+    function renderParsedPreview() {
+        const countEl = document.getElementById('parsedCountLabel');
+        const tbody = document.getElementById('parsedPreviewBody');
+        countEl.textContent = `${parsedStudentsDraft.length} Students Ready`;
+
+        if (parsedStudentsDraft.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="3" style="text-align:center; color:var(--muted); padding:16px;">
+                        Paste a student list to see the auto-sorted preview...
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        tbody.innerHTML = parsedStudentsDraft.map(st => `
+            <tr>
+                <td><strong>${st.sl}</strong></td>
+                <td style="color:var(--primary); font-weight:700;">${st.id}</td>
+                <td>${st.name}</td>
+            </tr>
+        `).join('');
+    }
+
+    async function pasteFromClipboard() {
+        const errEl = document.getElementById('studentSetupErrorMsg');
+        errEl.textContent = '';
+        try {
+            const text = await navigator.clipboard.readText();
+            if (text) {
+                const textarea = document.getElementById('studentPasteTextarea');
+                textarea.value = text;
+                onStudentPasteInput();
+            } else {
+                errEl.textContent = 'Clipboard is empty. Paste directly into the box.';
+            }
+        } catch (err) {
+            errEl.textContent = 'Clipboard access blocked by browser. Paste directly using Ctrl+V or paste menu.';
+        }
+    }
+
+    function clearPasteBox() {
+        document.getElementById('studentPasteTextarea').value = '';
+        parsedStudentsDraft = [];
+        renderParsedPreview();
+    }
+
+    async function saveTeacherSetupAndStart() {
+        const errEl = document.getElementById('studentSetupErrorMsg');
+        errEl.textContent = '';
+
+        if (!parsedStudentsDraft || parsedStudentsDraft.length === 0) {
+            errEl.textContent = 'Please paste at least one student ID/Roll and Name.';
+            return;
+        }
+
+        const btn = document.getElementById('finishSetupBtn');
+        btn.disabled = true;
+        btn.textContent = 'Saving Profile & Student List...';
+
+        try {
+            const profilePayload = {
+                name: draftSetup.name,
+                section: draftSetup.section,
+                email: currentUser.email || '',
+                students: parsedStudentsDraft,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            };
+
+            await db.collection('teachers').doc(currentUser.uid).set(profilePayload, { merge: true });
+
+            teacherProfile = {
+                name: draftSetup.name,
+                section: draftSetup.section,
+                email: currentUser.email || '',
+                students: parsedStudentsDraft
+            };
+
+            await initAttendanceWorkspace();
+        } catch (err) {
+            console.error(err);
+            errEl.textContent = 'Could not save profile. Check your internet connection and Firestore rules.';
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '✔ Save Profile & Open Attendance Sheet';
+        }
+    }
+
+    function editTeacherRoster() {
+        openProfileSetup(currentUser ? (currentUser.email || '') : '');
+    }
+
+    function getTeacherAttendanceCollection() {
+        return db.collection('teachers').doc(currentUser.uid).collection('attendance');
     }
 
     function getLocalDateString(dateObj = new Date()) {
@@ -646,7 +1715,6 @@
 
     function isWeeklyDayOff(year, month, day) {
         const dayOfWeek = new Date(year, month - 1, day).getDay();
-        // 5 = Friday, 6 = Saturday
         return dayOfWeek === 5 || dayOfWeek === 6;
     }
 
@@ -660,10 +1728,9 @@
             return todayStr;
         }
 
-        // Block future dates strictly
         if (dateInput.value > todayStr) {
             dateInput.value = todayStr;
-            setActionMessage('⚠ ভবিষ্যতের তারিখ সিলেক্ট করা যাবে না। আজকের তারিখে রাখা হয়েছে।', '#b91c1c');
+            setActionMessage('Future dates are not allowed. Reset to today.', '#b91c1c');
             return todayStr;
         }
 
@@ -689,7 +1756,7 @@
 
         if (isCurrentDateLocked) {
             lockBanner.classList.add('active');
-            helperHint.textContent = 'এই তারিখের হাজিরা লক করা আছে — কোনো এডিট বা পুনরায় সাবমিট করা যাবে না।';
+            helperHint.textContent = 'Attendance for this date is locked — editing or re-submitting is disabled.';
             sendBtn.disabled = true;
             sendBtn.textContent = '🔒 Already Sent to Database (Locked)';
         } else {
@@ -700,20 +1767,18 @@
         }
     }
 
-    // =========================================================================
-    // INITIALIZATION & DATE LOADING
-    // =========================================================================
-    window.onload = async function () {
-        document.getElementById('displaySection').textContent = CLASS_INFO.section;
-        document.getElementById('displayTeacher').textContent = CLASS_INFO.classTeacher;
+    async function initAttendanceWorkspace() {
+        document.getElementById('displaySection').textContent = teacherProfile.section;
+        document.getElementById('displayTeacher').textContent = teacherProfile.name;
 
         const todayStr = getLocalDateString();
         const dateInput = document.getElementById('attendanceDate');
         dateInput.max = todayStr;
         dateInput.value = todayStr;
 
+        showView('attendanceView');
         await loadAttendanceForDate(todayStr);
-    };
+    }
 
     async function onDateChange() {
         const validDate = enforceDateBounds();
@@ -729,7 +1794,7 @@
         renderList();
 
         try {
-            const doc = await db.collection('attendance').doc(dateStr).get();
+            const doc = await getTeacherAttendanceCollection().doc(dateStr).get();
             if (doc.exists) {
                 const data = doc.data();
                 const presentIds = Array.isArray(data.presentIds) ? data.presentIds : [];
@@ -756,7 +1821,7 @@
 
     function togglePresent(studentId) {
         if (isCurrentDateLocked) {
-            setActionMessage('🔒 এই তারিখের হাজিরা ইতিমধ্যে জমা দেওয়া হয়েছে, তাই আর বদলানো যাবে না।', '#92400e');
+            setActionMessage('Attendance for this date is already submitted and cannot be modified.', '#92400e');
             return;
         }
 
@@ -770,6 +1835,7 @@
     }
 
     function renderList() {
+        const students = teacherProfile.students || [];
         const container = document.getElementById('studentListContainer');
         let presentCount = 0;
         let html = '';
@@ -818,9 +1884,6 @@
         `;
     }
 
-    // =========================================================================
-    // SEND TO DATABASE & LOCK SUBMITTED DATE
-    // =========================================================================
     async function sendToDatabase() {
         const dateVal = enforceDateBounds();
         if (!dateVal) {
@@ -829,7 +1892,7 @@
         }
 
         if (isCurrentDateLocked || lockedDatesSet.has(dateVal)) {
-            setActionMessage(`🔒 ${dateVal} তারিখের হাজিরা ইতিমধ্যে জমা দেওয়া হয়েছে—এটি আর এডিট বা পাঠানো যাবে না।`, '#92400e');
+            setActionMessage(`Attendance for ${dateVal} is already submitted and locked.`, '#92400e');
             updateLockUI();
             return;
         }
@@ -840,24 +1903,42 @@
         btn.textContent = '⏳ Saving to Database...';
         setActionMessage('');
 
-        const presentIds = Array.from(currentPresentSet);
-        const absentIds = students.map(s => s.id).filter(id => !currentPresentSet.has(id));
+        const orderedStudents = [...(teacherProfile.students || [])].sort((a, b) => Number(a.sl) - Number(b.sl));
+        const presentIds = [];
+        const absentIds = [];
+
+        const records = orderedStudents.map(st => {
+            const isPresent = currentPresentSet.has(st.id);
+            if (isPresent) {
+                presentIds.push(st.id);
+            } else {
+                absentIds.push(st.id);
+            }
+            return {
+                sl: st.sl,
+                id: st.id,
+                name: st.name,
+                status: isPresent ? 'Present' : 'Absent'
+            };
+        });
 
         const payload = {
             date: dateVal,
-            section: CLASS_INFO.section,
-            classTeacher: CLASS_INFO.classTeacher,
-            presentIds: presentIds,
-            absentIds: absentIds,
+            section: teacherProfile.section,
+            classTeacher: teacherProfile.name,
+            teacherUid: currentUser.uid,
+            totalCount: orderedStudents.length,
             presentCount: presentIds.length,
             absentCount: absentIds.length,
-            totalCount: students.length,
+            presentIds: presentIds,
+            absentIds: absentIds,
+            records: records,
             locked: true,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         };
 
         try {
-            const docRef = db.collection('attendance').doc(dateVal);
+            const docRef = getTeacherAttendanceCollection().doc(dateVal);
             await db.runTransaction(async (transaction) => {
                 const existingDoc = await transaction.get(docRef);
                 if (existingDoc.exists) {
@@ -882,27 +1963,25 @@
             await loadAttendanceForDate(todayStr);
 
             setBadge('Saved & Locked', true);
-            setActionMessage(`✔ ${dateVal} হাজিরা সেভ ও লক করা হয়েছে!`, '#15803d');
+            setActionMessage(`Attendance for ${dateVal} saved and locked!`, '#15803d');
         } catch (err) {
             isSubmitting = false;
             if (err && err.message === 'ALREADY_SUBMITTED') {
                 lockedDatesSet.add(dateVal);
                 saveLockedDates();
                 await loadAttendanceForDate(dateVal);
-                setActionMessage(`🔒 ${dateVal} ইতিমধ্যে ডাটাবেসে জমা আছে—এডিট করা যাবে না।`, '#92400e');
+                setActionMessage(`Attendance for ${dateVal} is already in the database and cannot be edited.`, '#92400e');
             } else {
                 console.error(err);
                 setBadge('Save Failed', false);
-                setActionMessage('Could not save to Firestore. Make sure Firestore Database is created & in test mode.', '#b91c1c');
+                setActionMessage('Could not save to Firestore. Check Firestore rules and connection.', '#b91c1c');
                 updateLockUI();
             }
         }
     }
 
-    // =========================================================================
-    // MONTHLY PDF GENERATOR (A4 Black & White Sheet, Green Tick, Red Dot & Fri/Sat Off)
-    // =========================================================================
     async function downloadMonthlyPDF() {
+        const students = teacherProfile.students || [];
         const selectedDate = enforceDateBounds();
         if (!selectedDate) {
             alert("Please select a date first.");
@@ -917,10 +1996,10 @@
         const startDate = `${yearStr}-${monthStr}-01`;
         const endDate = `${yearStr}-${monthStr}-${String(daysInMonth).padStart(2, '0')}`;
 
-        setActionMessage('⏳ Preparing A4 black & white monthly PDF...', '#000000');
+        setActionMessage('Preparing A4 black & white monthly PDF...', '#000000');
 
         try {
-            const snap = await db.collection('attendance')
+            const snap = await getTeacherAttendanceCollection()
                 .where(firebase.firestore.FieldPath.documentId(), '>=', startDate)
                 .where(firebase.firestore.FieldPath.documentId(), '<=', endDate)
                 .get();
@@ -954,7 +2033,7 @@
         doc.setFontSize(9.5);
         doc.setTextColor(40, 40, 40);
         doc.text(
-            `Section: ${CLASS_INFO.section}   |   Class Teacher: ${CLASS_INFO.classTeacher}   |   Green Check = Present, Red Dot = Absent, OFF = Fri & Sat Holiday`,
+            `Section: ${teacherProfile.section}   |   Class Teacher: ${teacherProfile.name}   |   Green Check = Present, Red Dot = Absent, OFF = Fri & Sat Holiday`,
             25,
             44
         );
@@ -1055,13 +2134,11 @@
                     const cy = data.cell.y + data.cell.height / 2;
 
                     if (status === 'P') {
-                        // Colored Green Checkmark only
                         doc.setDrawColor(21, 128, 61);
                         doc.setLineWidth(1.25);
                         doc.line(cx - 3.2, cy + 0.2, cx - 0.8, cy + 2.5);
                         doc.line(cx - 0.8, cy + 2.5, cx + 3.6, cy - 2.6);
                     } else if (status === 'A') {
-                        // Colored Red Dot only
                         doc.setFillColor(185, 28, 28);
                         doc.circle(cx, cy, 2.2, 'F');
                     }
@@ -1069,8 +2146,8 @@
             }
         });
 
-        doc.save(`Attendance_${CLASS_INFO.section.replace(/\s+/g, '_')}_${monthName}_${year}_A4_BW.pdf`);
-        setActionMessage(`✔ ${monthName} ${year} A4 B&W PDF downloaded.`, '#15803d');
+        doc.save(`Attendance_${teacherProfile.section.replace(/\s+/g, '_')}_${monthName}_${year}_A4_BW.pdf`);
+        setActionMessage(`${monthName} ${year} A4 B&W PDF downloaded.`, '#15803d');
     }
 </script>
 
